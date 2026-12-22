@@ -1,0 +1,80 @@
+#!/bin/sh
+# Manage first-boot Captive Portal (DNS redirect + uhttpd 302) safely.
+# Automatically shuts off permanently once quicksetup.main.completed=1.
+
+lan_ip="$(uci -q get network.lan.ipaddr | awk '{print $1}')"
+lan_ip="${lan_ip%%/*}"
+[ -n "$lan_ip" ] || lan_ip="192.168.1.1"
+RULE="/#/${lan_ip}"
+
+enable_portal() {
+	local changed=0
+	local cur_addrs
+	cur_addrs="$(uci -q get dhcp.@dnsmasq[0].address)"
+	for a in $cur_addrs; do
+		case "$a" in
+			"/#/"*)
+				if [ "$a" != "$RULE" ]; then
+					uci -q del_list "dhcp.@dnsmasq[0].address=${a}"
+					changed=1
+				fi
+				;;
+		esac
+	done
+	if ! uci -q get dhcp.@dnsmasq[0].address | grep -Fq "$RULE"; then
+		uci -q add_list "dhcp.@dnsmasq[0].address=${RULE}"
+		changed=1
+	fi
+	[ "$changed" -eq 1 ] && uci -q commit dhcp
+	if [ "$(uci -q get uhttpd.main.error_page)" != "/cgi-bin/portal" ]; then
+		uci -q set uhttpd.main.error_page='/cgi-bin/portal'
+		uci -q commit uhttpd
+		changed=1
+	fi
+	if [ "$changed" -eq 1 ]; then
+		/etc/init.d/dnsmasq restart >/dev/null 2>&1 || true
+		/etc/init.d/uhttpd restart >/dev/null 2>&1 || true
+	fi
+}
+
+disable_portal() {
+	local changed=0
+	local cur_addrs
+	cur_addrs="$(uci -q get dhcp.@dnsmasq[0].address)"
+	for a in $cur_addrs; do
+		case "$a" in
+			"/#/"*)
+				uci -q del_list "dhcp.@dnsmasq[0].address=${a}"
+				changed=1
+				;;
+		esac
+	done
+	[ "$changed" -eq 1 ] && uci -q commit dhcp
+
+	if [ "$(uci -q get uhttpd.main.error_page)" = "/cgi-bin/portal" ]; then
+		uci -q delete uhttpd.main.error_page
+		uci -q commit uhttpd
+		changed=1
+	fi
+	if [ "$changed" -eq 1 ]; then
+		/etc/init.d/dnsmasq restart >/dev/null 2>&1 || true
+		/etc/init.d/uhttpd restart >/dev/null 2>&1 || true
+	fi
+}
+
+case "$1" in
+	enable)
+		enable_portal
+		;;
+	disable)
+		disable_portal
+		;;
+	sync)
+		if [ "$(uci -q get quicksetup.main.completed)" = "1" ]; then
+			disable_portal
+		else
+			enable_portal
+		fi
+		;;
+esac
+exit 0

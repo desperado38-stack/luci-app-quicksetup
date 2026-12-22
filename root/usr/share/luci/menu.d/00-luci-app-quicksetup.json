@@ -1,0 +1,13 @@
+{
+	"admin/quicksetup": {
+		"title": "快速設定",
+		"order": 0,
+		"action": {
+			"type": "view",
+			"path": "quicksetup/index"
+		},
+		"depends": {
+			"acl": [ "luci-app-quicksetup" ]
+		}
+	}
+}

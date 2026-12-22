@@ -1,0 +1,66 @@
+#!/bin/sh /etc/rc.common
+
+START=96
+STOP=10
+EXTRA_COMMANDS="init_wifi"
+
+init_wifi() {
+	init_firstboot_wifi
+}
+
+init_firstboot_wifi() {
+	[ "$(uci -q get quicksetup.main.completed)" = "1" ] && return 0
+	[ "$(uci -q get quicksetup.main.wifi_inited)" = "1" ] && return 0
+
+	# Wait up to 30s for async mt7915e ieee80211 hotplug to populate /etc/config/wireless
+	local i=0
+	while [ "$i" -lt 30 ]; do
+		uci -q get wireless.radio0 >/dev/null && uci -q get wireless.radio1 >/dev/null && break
+		/sbin/wifi config >/dev/null 2>&1 || true
+		sleep 1
+		i=$((i + 1))
+	done
+
+	uci -q get wireless.radio0 >/dev/null || return 0
+
+	for r in radio0 radio1; do
+		uci -q get "wireless.${r}" >/dev/null || continue
+		local band
+		band="$(uci -q get "wireless.${r}.band")"
+		uci -q set "wireless.${r}.country=TW"
+		uci -q set "wireless.${r}.disabled=0"
+		if [ "$band" = "5g" ]; then
+			uci -q set "wireless.${r}.channel=36"
+			uci -q set "wireless.${r}.htmode=HE80"
+		else
+			uci -q set "wireless.${r}.channel=auto"
+		fi
+	done
+
+	for idx in 0 1; do
+		local sec="wireless.@wifi-iface[${idx}]"
+		uci -q get "${sec}" >/dev/null || continue
+		local dev band cur_ssid
+		dev="$(uci -q get "${sec}.device")"
+		band="$(uci -q get "wireless.${dev}.band")"
+		cur_ssid="$(uci -q get "${sec}.ssid")"
+		if [ -z "$cur_ssid" ] || [ "$cur_ssid" = "ImmortalWrt" ] || [ "$cur_ssid" = "OpenWrt" ]; then
+			if [ "$band" = "5g" ]; then
+				uci -q set "${sec}.ssid=Matcha"
+			else
+				uci -q set "${sec}.ssid=Matcha-2.4G"
+			fi
+		fi
+		uci -q set "${sec}.disabled=0"
+	done
+
+	uci -q commit wireless
+	uci -q set quicksetup.main.wifi_inited='1'
+	uci -q commit quicksetup
+	/sbin/wifi reload >/dev/null 2>&1 || true
+}
+
+start() {
+	[ -x /usr/libexec/quicksetup-portal ] && /usr/libexec/quicksetup-portal sync
+	/usr/bin/setsid /bin/sh -c '/etc/init.d/quicksetup-init init_wifi' </dev/null >/dev/null 2>&1 &
+}

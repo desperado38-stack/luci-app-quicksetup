@@ -1,0 +1,13 @@
+#!/bin/sh
+case "$1" in
+	list)
+		echo '{"status":{},"detect_wan":{},"verify_wan":{},"scan_wifi":{},"skip":{},"autoreboot_get":{},"autoreboot_set":{"enabled":true,"mode":"","days":"","dom":1,"hour":4,"minute":0},"apply":{"apply_wan":true,"op_mode":"","wan_proto":"","pppoe_user":"","pppoe_pass":"","static_ip":"","static_mask":"","static_gw":"","static_dns":"","ap_ip_mode":"","ap_ip":"","ap_mask":"","ap_gw":"","rep_radio":"","rep_ssid":"","rep_enc":"","rep_key":"","apply_wifi":true,"merged":true,"ssid5":"","ssid24":"","wifi_key":"","avoid_dfs":true,"ft_enabled":true,"accurate_traffic":true,"apply_admin":true,"admin_mode":"","admin_pass":"","mark_completed":true}}'
+		;;
+	call)
+		case "$2" in
+			status|detect_wan|verify_wan|scan_wifi|apply|skip|autoreboot_get|autoreboot_set)
+				exec /usr/bin/ucode /usr/share/quicksetup/api.uc "$2"
+				;;
+		esac
+		;;
+esac

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Captive Portal redirect handler — active ONLY while quicksetup.main.completed != 1
+completed="$(uci -q get quicksetup.main.completed)"
+if [ "$completed" = "1" ]; then
+	printf 'Status: 404 Not Found\r\nContent-Type: text/plain\r\n\r\nNot Found\n'
+	exit 0
+fi
+
+lan_ip="$(uci -q get network.lan.ipaddr | awk '{print $1}')"
+lan_ip="${lan_ip%%/*}"
+[ -n "$lan_ip" ] || lan_ip="192.168.1.1"
+printf 'Status: 302 Found\r\nLocation: http://%s/cgi-bin/luci/admin/quicksetup\r\nCache-Control: no-store, no-cache, must-revalidate\r\nPragma: no-cache\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=http://%s/cgi-bin/luci/admin/quicksetup"></head><body>Redirecting to router setup...</body></html>\n' "$lan_ip" "$lan_ip"
